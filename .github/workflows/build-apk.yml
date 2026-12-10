@@ -47,7 +47,7 @@ jobs:
         run: |
           echo "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$PROJECT_DIR/release.jks"
           keytool -list -keystore "$PROJECT_DIR/release.jks" -storepass "$RELEASE_STORE_PASSWORD"
-          echo "KEYSTORE_PATH=$PROJECT_DIR/release.jks" >> "$GITHUB_ENV"
+          echo "KEYSTORE_PATH=$GITHUB_WORKSPACE/$PROJECT_DIR/release.jks" >> "$GITHUB_ENV"
 
       - name: Build signed release APK
         env:
