@@ -1,5 +1,5 @@
 
-name: Build Jewel Puzzle Adventure APK
+name: Build Signed Jewel Puzzle Adventure APK
 
 on:
   workflow_dispatch:
@@ -8,9 +8,13 @@ on:
       - '.github/workflows/build-apk.yml'
       - 'jewel-puzzle-adventure.zip'
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -26,8 +30,6 @@ jobs:
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           yes | "$SDKMANAGER" --licenses
           "$SDKMANAGER" "platform-tools" "platforms;android-36" "build-tools;36.0.0"
-          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
-          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
 
       - name: Extract game ZIP
         run: |
@@ -38,36 +40,34 @@ jobs:
         run: |
           ROOT=$(find project -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit | xargs -r dirname)
           if [ -z "$ROOT" ]; then
-            echo "Android Gradle project nahi mila."
-            find project -maxdepth 3 -type f | head -80
+            echo "Android project not found"
             exit 1
           fi
-          echo "PROJECT_DIR=$ROOT" >> $GITHUB_ENV
-      - name: Generate debug keystore
+          echo "PROJECT_DIR=$ROOT" >> "$GITHUB_ENV"
+
+      - name: Prepare release signing
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
         run: |
-          keytool -genkeypair -v \
-            -keystore "$PROJECT_DIR/debug.keystore" \
-            -storepass android \
-            -alias androiddebugkey \
-            -keypass android \
-            -dname "CN=Android Debug,O=Android,C=US" \
-            -keyalg RSA \
-            -keysize 2048 \
-            -validity 10000
-      - name: Build APK
+          echo "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$PROJECT_DIR/release.jks"
+          sed -i 's/keyAlias = "upload"/keyAlias = "jewelkey"/' "$PROJECT_DIR/app/build.gradle.kts"
+          grep 'keyAlias = "jewelkey"' "$PROJECT_DIR/app/build.gradle.kts"
+          keytool -list -keystore "$PROJECT_DIR/release.jks" -alias jewelkey -storepass "$RELEASE_STORE_PASSWORD"
+          echo "KEYSTORE_PATH=$PROJECT_DIR/release.jks" >> "$GITHUB_ENV"
+
+      - name: Build signed release APK
+        env:
+          STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: |
           cd "$PROJECT_DIR"
-          if [ -f gradlew ]; then
-            chmod +x gradlew
-            ./gradlew assembleDebug --no-daemon
-          else
-            echo "Gradle wrapper ZIP mein nahi mila."
-            exit 1
-          fi
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
 
-      - name: Upload APK
+      - name: Upload signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: Jewel-Puzzle-Adventure-APK
-          path: project/**/build/outputs/apk/debug/*.apk
+          name: Jewel-Puzzle-Adventure-Signed-Release
+          path: project/**/build/outputs/apk/release/*.apk
           if-no-files-found: error
