@@ -6,6 +6,7 @@ on:
   push:
     paths:
       - '.github/workflows/build-apk.yml'
+      - 'jewel-puzzle-adventure.zip'
 
 jobs:
   build:
