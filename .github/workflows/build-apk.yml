@@ -25,11 +25,10 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Install Android SDK packages
+      - name: Install Android SDK
         run: |
-          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          yes | "$SDKMANAGER" --licenses
-          "$SDKMANAGER" "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-36" "build-tools;36.0.0"
 
       - name: Extract game ZIP
         run: |
@@ -38,11 +37,7 @@ jobs:
 
       - name: Find Android project
         run: |
-          ROOT=$(find project -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit | xargs -r dirname)
-          if [ -z "$ROOT" ]; then
-            echo "Android project not found"
-            exit 1
-          fi
+          ROOT=$(find project -type f -name settings.gradle.kts -o -name settings.gradle | head -1 | xargs dirname)
           echo "PROJECT_DIR=$ROOT" >> "$GITHUB_ENV"
 
       - name: Prepare release signing
@@ -51,9 +46,7 @@ jobs:
           RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
         run: |
           echo "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$PROJECT_DIR/release.jks"
-          sed -i 's/keyAlias = "upload"/keyAlias = "jewelkey"/' "$PROJECT_DIR/app/build.gradle.kts"
-          grep 'keyAlias = "jewelkey"' "$PROJECT_DIR/app/build.gradle.kts"
-          keytool -list -keystore "$PROJECT_DIR/release.jks" -alias jewelkey -storepass "$RELEASE_STORE_PASSWORD"
+          keytool -list -keystore "$PROJECT_DIR/release.jks" -storepass "$RELEASE_STORE_PASSWORD"
           echo "KEYSTORE_PATH=$PROJECT_DIR/release.jks" >> "$GITHUB_ENV"
 
       - name: Build signed release APK
